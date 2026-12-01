@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { fetchConsumos, fetchRecursos, popularSeed } from './services/api.js';
 import { ConsumoForm } from './components/ConsumoForm.jsx';
 import { HistoricoTable } from './components/HistoricoTable.jsx';
+import { Dashboard } from './components/Dashboard.jsx';
 
 export function App() {
   const [abaAtiva, setAbaAtiva] = useState('cadastro');
@@ -15,23 +16,27 @@ export function App() {
   const [erroGeral, setErroGeral] = useState('');
   const [populando, setPopulando] = useState(false);
 
+  const [estimativaGastos, setEstimativaGastos] = useState({});
+
   const carregarDados = useCallback(async () => {
     setErroGeral('');
     try {
-      const [recRes, consRes] = await Promise.all([
-        fetchRecursos(),
-        fetchConsumos(filtroRecurso),
-      ]);
+      const [recRes, consRes] = await Promise.all([fetchRecursos(), fetchConsumos()]);
       if (Array.isArray(recRes.recursos) && recRes.recursos.length > 0) {
         setRecursos(recRes.recursos);
       }
       setRegistros(consRes.registros || []);
+      setEstimativaGastos(consRes.estimativaGastos || {});
     } catch (err) {
       setErroGeral(`Não foi possível carregar dados da API: ${err.message}`);
     } finally {
       setCarregando(false);
     }
-  }, [filtroRecurso]);
+  }, []);
+
+  const registrosFiltrados = filtroRecurso
+    ? registros.filter((r) => r.recurso === filtroRecurso)
+    : registros;
 
   useEffect(() => {
     carregarDados();
@@ -83,7 +88,7 @@ export function App() {
           className={`tab-btn ${abaAtiva === 'dashboard' ? 'active' : ''}`}
           onClick={() => setAbaAtiva('dashboard')}
         >
-          Dashboard &amp; Gráficos (Parte 4B)
+          Dashboard &amp; Gráficos
         </button>
       </nav>
 
@@ -99,7 +104,7 @@ export function App() {
         <main className="grid-2">
           <ConsumoForm recursos={recursos} onCriado={carregarDados} />
           <HistoricoTable
-            registros={registros}
+            registros={registrosFiltrados}
             recursos={recursos}
             filtroRecurso={filtroRecurso}
             onFiltroChange={setFiltroRecurso}
@@ -107,13 +112,11 @@ export function App() {
           />
         </main>
       ) : (
-        <main className="card">
-          <h2>Dashboard, Gráficos e Alertas</h2>
-          <p style={{ color: 'var(--text-muted)' }}>
-            Esta seção será implementada na próxima etapa (Parte 4B) com Chart.js, AlertaCard,
-            recomendações e estimativa de gastos.
-          </p>
-        </main>
+        <Dashboard
+          recursos={recursos}
+          registros={registros}
+          estimativaGastos={estimativaGastos}
+        />
       )}
     </div>
   );
