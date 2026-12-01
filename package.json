@@ -1,0 +1,13 @@
+{
+  "name": "consumo-desperdicio",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Sistema inteligente em JavaScript para identificação de desperdícios domésticos com Isolation Forest",
+  "type": "module",
+  "scripts": {
+    "dev:backend": "npm --prefix backend run dev",
+    "start:backend": "npm --prefix backend start",
+    "test:ia": "npm --prefix ia test",
+    "test:backend": "npm --prefix backend test"
+  }
+}
