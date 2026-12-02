@@ -11,6 +11,7 @@
     "build:frontend": "npm --prefix frontend run build",
     "test:ia": "npm --prefix ia test",
     "test:backend": "npm --prefix backend test",
+    "test:frontend": "npm --prefix frontend test",
     "validacao:ia": "npm --prefix ia run validacao"
   }
 }

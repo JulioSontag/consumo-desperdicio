@@ -103,23 +103,23 @@ Legenda: `[ ]` pendente · `[x]` concluído · 🔴 alta · 🟠 média · 🟡 
 ## Fase 4 — Frontend 🟡
 
 ### 4.1 Alertas ativos
-- [ ] Exibir toast/banner ao cadastrar quando `isAnomalia` for verdadeiro
-- [ ] Mostrar nível (`atencao`/`critico`) com cor e recomendações imediatas
-- [ ] Indicador de alertas pendentes na aba Dashboard
+- [x] Exibir toast/banner ao cadastrar quando `isAnomalia` for verdadeiro
+- [x] Mostrar nível (`atencao`/`critico`) com cor e recomendações imediatas
+- [x] Indicador de alertas pendentes na aba Dashboard
 
 ### 4.2 Qualidade da interface
-- [ ] Revisar `AlertaCard` com o tom investigativo do PDF de definição
-- [ ] Estados de carregamento e erro consistentes em todas as telas
-- [ ] Confirmação antes de "Popular Dados Simulados" (apaga dados existentes)
-- [ ] Smoke tests dos componentes principais
+- [x] Revisar `AlertaCard` com o tom investigativo do PDF de definição
+- [x] Estados de carregamento e erro consistentes em todas as telas
+- [x] Confirmação antes de "Popular Dados Simulados" (preserva registros reais e confirma substituição dos simulados)
+- [x] Smoke tests dos componentes principais (`npm run test:frontend`)
 
 ---
 
 ## Fase 5 — Higiene do repositório 🟡
 
-- [ ] Garantir `frontend/dist` fora do versionamento
-- [ ] Adicionar `backend/data/.gitkeep`
-- [ ] Atualizar README conforme as mudanças (variáveis, scripts, fluxo da IA)
+- [x] Garantir `frontend/dist` fora do versionamento
+- [x] Adicionar `backend/data/.gitkeep`
+- [x] Atualizar README conforme as mudanças (variáveis, scripts, fluxo da IA)
 
 ---
 

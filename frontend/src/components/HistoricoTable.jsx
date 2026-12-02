@@ -10,6 +10,7 @@ function formatarMoeda(valor) {
 
 export function HistoricoTable({ registros, recursos, filtroRecurso, onFiltroChange, onRemovido }) {
   const [removendoId, setRemovendoId] = useState(null);
+  const [erroRemocao, setErroRemocao] = useState('');
 
   const recursosMap = Object.fromEntries(recursos.map((r) => [r.id, r]));
 
@@ -18,10 +19,13 @@ export function HistoricoTable({ registros, recursos, filtroRecurso, onFiltroCha
   );
 
   async function handleRemover(id) {
+    setErroRemocao('');
     setRemovendoId(id);
     try {
       await removerConsumo(id);
       if (onRemovido) await onRemovido();
+    } catch (err) {
+      setErroRemocao(err.message || 'Não foi possível remover o registro.');
     } finally {
       setRemovendoId(null);
     }
@@ -54,6 +58,12 @@ export function HistoricoTable({ registros, recursos, filtroRecurso, onFiltroCha
           ))}
         </select>
       </div>
+
+      {erroRemocao && (
+        <div className="feedback error" role="alert">
+          {erroRemocao}
+        </div>
+      )}
 
       {ordenados.length === 0 ? (
         <div className="empty-state">

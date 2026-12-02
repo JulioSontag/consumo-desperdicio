@@ -5,7 +5,7 @@ export function ConsumoForm({ recursos, onCriado }) {
   const [recurso, setRecurso] = useState(recursos[0]?.id || 'energia');
   const [unidade, setUnidade] = useState(recursos[0]?.unidadePadrao || 'kWh');
   const [quantidade, setQuantidade] = useState('');
-  const [periodo, setPeriodo] = useState('2026-02');
+  const [periodo, setPeriodo] = useState('2026-12');
   const [valorConta, setValorConta] = useState('');
   const [enviando, setEnviando] = useState(false);
   const [erro, setErro] = useState('');
@@ -49,9 +49,10 @@ export function ConsumoForm({ recursos, onCriado }) {
 
       const analise = resposta.registro?.analise;
       if (analise?.isAnomalia) {
+        const nivelTexto = analise.nivelAlerta === 'critico' ? 'Crítico' : 'Atenção';
         setStatusMsg({
-          tipo: 'warning',
-          texto: `Registro salvo! Atenção: anomalia detectada (+${analise.variacaoPercentual}% em relação ao habitual).`,
+          tipo: analise.nivelAlerta === 'critico' ? 'error' : 'warning',
+          texto: `Registro salvo! Alerta ${nivelTexto}: comportamento fora do habitual (+${analise.variacaoPercentual}% | Score IA ${Number(analise.score ?? 0).toFixed(2)}).`,
         });
       } else {
         setStatusMsg({

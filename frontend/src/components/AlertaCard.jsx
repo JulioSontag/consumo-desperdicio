@@ -34,7 +34,7 @@ export function AlertaCard({ recurso, registro }) {
       </div>
       <p className="alerta-subtitulo">
         {analise.isAnomalia
-          ? 'Consumo acima do padrão habitual identificado pela IA'
+          ? 'Comportamento fora do padrão habitual identificado pela IA — situação para investigar'
           : 'Consumo dentro do padrão habitual'}
       </p>
 

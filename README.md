@@ -35,11 +35,11 @@ A identificação de uma anomalia pela IA **não afirma automaticamente** que ho
 - **Cadastro de Consumo (`POST /api/consumos`):** registro mensal com recurso (`energia` ou `agua`), quantidade, unidade (`kWh`, `m3` ou `L`), período (`YYYY-MM`), valor da conta (`R$`) e metadados opcionais.
 - **Monitoramento Visual (Chart.js):** gráficos de evolução mensal com alternância entre **Consumo** e **Valor (R$)**, linha de referência do padrão habitual e destaque visual nos meses classificados como anômalos.
 - **Detecção de Anomalias (IA):**
-  - Treina o *Isolation Forest* (100 árvores) sobre os vetores `[quantidade, valorConta, razaoMediana, deltaAnterior]` do histórico do recurso.
-  - Classifica cada novo registro em `normal`, `atencao` ou `critico` com base no *score* da floresta e na variação percentual em relação à mediana histórica.
-  - Utiliza *fallback* estatístico (`estatistico_historico_curto`) quando há menos de 4 registros históricos.
-  - Quedas de consumo não são tratadas como desperdício (`isAnomalia: false`).
-- **Alertas Inteligentes (`AlertaCard`):** exibe variação percentual, comparação entre consumo habitual vs. atual, *score* da IA, nível de severidade e nota investigativa.
+  - Limpa anomalias prévias e outliers extremos (`mediana ± 3.5 * MAD`) do conjunto de treino, extrai os vetores sazonais `[quantidade, razaoMediana, razaoMes, deltaAnterior]` com normalização robusta (Mediana + MAD) e treina o *Isolation Forest* (100 árvores, com suporte opcional a *Extended Isolation Forest* e cache em memória invalidado a cada escrita).
+  - Calibra o limiar via percentil 95 (`p95`) dos scores do histórico (piso `0.6`), decide `isAnomalia` pelo score real da floresta e usa a variação percentual apenas para classificar a severidade (`normal`, `atencao` ou `critico`).
+  - Utiliza *fallback* estatístico via Mediana + MAD (`estatistico_historico_curto`) quando há menos de 8 registros históricos, ou para históricos de variância zero (`estatistico_historico_constante`).
+  - Quedas de consumo não são tratadas como desperdício (`isAnomalia: false`, com filtro explícito).
+- **Alertas Inteligentes (`AlertaCard` e banner ativo):** exibe banner de notificação imediata ao cadastrar anomalia (com severidade, score e recomendações), contador de anomalias na aba Dashboard e card com variação percentual, comparativo habitual vs. atual e nota investigativa.
 - **Recomendações Personalizadas (`recomendacaoService.js`):** sugestões específicas para `energia`, `agua` e categoria genérica (`_default`), adaptadas ao nível do alerta.
 - **Estimativa de Gastos (`EstimativaGastos`):** compara o gasto mensal atual com o padrão habitual (mediana) e calcula a projeção anual e a **economia potencial** mensal e anual.
 - **Base Simulada (`POST /api/seed`):** gerador determinístico de 36 meses (jan/2024 a dez/2026) de energia e água (72 registros), com sazonalidade, ruído, reajuste de tarifa e anomalias rotuladas em `metadados.rotulo`. Remove apenas registros simulados anteriores (`metadados.origem = seed`); use `?limparTudo=true` para apagar toda a coleção.
@@ -170,11 +170,17 @@ npm run build:frontend
 ## Como Executar os Testes
 
 ```bash
-# Testes unitários do módulo de IA (Isolation Forest, fallback e extensibilidade)
+# Testes unitários do módulo de IA (Isolation Forest, fallback, sazonalidade e bordas)
 npm run test:ia
+
+# Validação automatizada com métricas (precisão, recall, F1)
+npm run validacao:ia
 
 # Testes de integração e validação funcional da API REST
 npm run test:backend
+
+# Smoke tests dos componentes React do front-end
+npm run test:frontend
 ```
 
 ---

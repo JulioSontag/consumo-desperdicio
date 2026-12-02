@@ -461,3 +461,73 @@ th {
   font-size: 0.8rem;
   color: var(--text-muted);
 }
+
+/* ===== Alertas ativos e badge na navegação ===== */
+.tab-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.tab-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: var(--danger);
+  color: #fff;
+  font-size: 0.72rem;
+  font-weight: 700;
+}
+
+.alerta-banner {
+  border-radius: var(--radius);
+  padding: 16px 18px;
+  margin-bottom: 18px;
+  border: 1px solid var(--border);
+  border-left-width: 4px;
+}
+
+.alerta-banner-atencao {
+  background: rgba(245, 158, 11, 0.1);
+  border-color: rgba(245, 158, 11, 0.4);
+  border-left-color: var(--warning);
+}
+
+.alerta-banner-critico {
+  background: rgba(239, 68, 68, 0.12);
+  border-color: rgba(239, 68, 68, 0.45);
+  border-left-color: var(--danger);
+}
+
+.alerta-banner-header {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+}
+
+.alerta-banner-meta {
+  color: var(--text-muted);
+  font-size: 0.85rem;
+}
+
+.alerta-banner-actions {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+
+.alerta-banner-recs {
+  margin: 10px 0 0;
+  padding-left: 18px;
+  font-size: 0.88rem;
+}
+
+.alerta-banner-recs li {
+  margin-bottom: 4px;
+}
