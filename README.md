@@ -1,0 +1,189 @@
+# Consumo & Desperdício — Monitoramento Doméstico Inteligente com IA
+
+Aplicação web full-stack que utiliza **Inteligência Artificial (Isolation Forest)** para monitorar e analisar o consumo doméstico de recursos (inicialmente **Energia Elétrica** e **Água**, com arquitetura extensível), identificando comportamentos fora do padrão habitual, emitindo alertas investigativos, gerando recomendações personalizadas e projetando estimativas de gastos e economia potencial.
+
+> 📄 Para detalhes sobre cenários testados e matriz de resultados do modelo, consulte também [`VALIDACAO_IA.md`](./VALIDACAO_IA.md).
+
+---
+
+## Contexto e Objetivo do Projeto
+
+O projeto nasce da necessidade de oferecer ao usuário doméstico uma ferramenta que não apenas registre quanto uma residência consome, mas que **analise o histórico**, **identifique aumentos inesperados ou anomalias** e **oriente ações práticas** para investigar possíveis problemas (como vazamentos silenciosos ou equipamentos com mau funcionamento) e reduzir desperdícios.
+
+### Princípio de Interpretação dos Alertas
+A identificação de uma anomalia pela IA **não afirma automaticamente** que houve desperdício: ela sinaliza um comportamento estatisticamente fora do habitual que **merece investigação** pelo morador. Por isso, os alertas e recomendações adotam abordagem investigativa.
+
+---
+
+## Decisões de Arquitetura e Stack Tecnológica
+
+> **Nota sobre a evolução tecnológica (Java → JavaScript):**  
+> Nos documentos iniciais de planejamento e apoio, havia sido cogitada a utilização de **Java** com a biblioteca **Smile** para o algoritmo *Isolation Forest* no back-end. Durante a implementação, optou-se por **padronizar todo o projeto em JavaScript (Node.js / ECMAScript Modules)**, unificando IA, API REST e front-end na mesma linguagem, simplificando a integração, os testes e o deploy sem perda de fidelidade algorítmica.
+
+### Stack Adotada
+
+| Camada | Tecnologias | Descrição |
+| :--- | :--- | :--- |
+| **Inteligência Artificial (`ia/`)** | JavaScript puro (ES Modules), `node:test` | Implementação própria do algoritmo **Isolation Forest** (Liu, Ting & Zhou, 2008) sem dependências externas, com PRNG determinístico (`Mulberry32`) para reprodutibilidade, extração de features agnóstica ao recurso e *fallback* estatístico para históricos curtos. |
+| **Back-end (`backend/`)** | Node.js, Express 4, `cors`, `dotenv`, `firebase-admin` | API REST em camadas (`routes`, `controllers`, `services`, `models`, `repositories`, `config`) com validação de entrada, motor de recomendações, estimativa de gastos e persistência dupla (**Local JSON/Memória** ou **Firebase Cloud Firestore**). |
+| **Front-end (`frontend/`)** | React 19, Vite 6, Chart.js (`react-chartjs-2`) | SPA reativa com abas de **Cadastro & Histórico** e **Dashboard & Gráficos**, proxy `/api` configurado no Vite e tema escuro voltado à visualização dos alertas. |
+
+---
+
+## Funcionalidades Implementadas
+
+- **Cadastro de Consumo (`POST /api/consumos`):** registro mensal com recurso (`energia` ou `agua`), quantidade, unidade (`kWh`, `m3` ou `L`), período (`YYYY-MM`), valor da conta (`R$`) e metadados opcionais.
+- **Monitoramento Visual (Chart.js):** gráficos de evolução mensal com alternância entre **Consumo** e **Valor (R$)**, linha de referência do padrão habitual e destaque visual nos meses classificados como anômalos.
+- **Detecção de Anomalias (IA):**
+  - Treina o *Isolation Forest* (100 árvores) sobre os vetores `[quantidade, valorConta, razaoMediana, deltaAnterior]` do histórico do recurso.
+  - Classifica cada novo registro em `normal`, `atencao` ou `critico` com base no *score* da floresta e na variação percentual em relação à mediana histórica.
+  - Utiliza *fallback* estatístico (`estatistico_historico_curto`) quando há menos de 4 registros históricos.
+  - Quedas de consumo não são tratadas como desperdício (`isAnomalia: false`).
+- **Alertas Inteligentes (`AlertaCard`):** exibe variação percentual, comparação entre consumo habitual vs. atual, *score* da IA, nível de severidade e nota investigativa.
+- **Recomendações Personalizadas (`recomendacaoService.js`):** sugestões específicas para `energia`, `agua` e categoria genérica (`_default`), adaptadas ao nível do alerta.
+- **Estimativa de Gastos (`EstimativaGastos`):** compara o gasto mensal atual com o padrão habitual (mediana) e calcula a projeção anual e a **economia potencial** mensal e anual.
+- **Base Simulada (`POST /api/seed`):** popula 26 registros (12 meses habituais + 1 pico crítico para energia em `260 kWh` [+44,4%] e 12 meses habituais + 1 pico crítico para água em `21,6 m³` [+80%]).
+- **Simulação sem Persistência (`POST /api/analise/simular`):** permite testar cenários e visualizar a análise da IA sem gravar no banco de dados.
+- **Extensibilidade de Recursos (`recursosRegistry.js`):** catálogo declarativo que permite adicionar novas categorias (ex.: gás) sem alterar rotas, gráficos ou motor de IA.
+
+---
+
+## Estrutura do Repositório
+
+```text
+consumo-desperdicio/
+├── .env.example                 # Variáveis de ambiente de exemplo
+├── package.json                 # Scripts unificados da raiz
+├── VALIDACAO_IA.md              # Matriz de validação funcional e limitações da IA
+├── ia/
+│   ├── package.json
+│   ├── src/
+│   │   ├── analiseConsumo.js    # Orquestração da análise, fallback e classificação
+│   │   ├── featureExtractor.js  # Cálculo de mediana e extração de vetores numéricos
+│   │   ├── index.js             # Exportações públicas do módulo de IA
+│   │   ├── isolationForest.js   # Implementação pura do Isolation Forest + Mulberry32
+│   │   └── seedData.js          # Base simulada de energia e água (26 registros)
+│   └── tests/
+│       └── ia.test.js           # Testes unitários do motor de IA
+├── backend/
+│   ├── package.json
+│   ├── data/                    # Armazenamento local em JSON (consumos.json)
+│   ├── src/
+│   │   ├── app.js               # Configuração do Express, CORS e tratamento de erros
+│   │   ├── server.js            # Inicialização do servidor e Firebase/modo local
+│   │   ├── config/
+│   │   │   ├── firebase.js      # Conexão condicional Firestore vs. modo local
+│   │   │   └── recursosRegistry.js # Catálogo extensível de recursos
+│   │   ├── controllers/         # analiseController, consumoController, healthController
+│   │   ├── models/              # Validação de payload (consumoModel.js)
+│   │   ├── repositories/        # Abstração + FirestoreConsumoRepository + LocalConsumoRepository
+│   │   ├── routes/              # Definição das rotas /api
+│   │   └── services/            # consumoService.js e recomendacaoService.js
+│   └── tests/
+│       ├── health.test.js
+│       ├── consumoApi.test.js
+│       └── validacaoFuncional.test.js
+└── frontend/
+    ├── index.html
+    ├── package.json
+    ├── vite.config.js           # Proxy /api -> http://localhost:3001
+    └── src/
+        ├── App.jsx              # Navegação por abas e estado principal
+        ├── main.jsx
+        ├── components/          # ConsumoForm, HistoricoTable, Dashboard, ConsumoChart, AlertaCard, EstimativaGastos
+        ├── services/            # Cliente HTTP (api.js)
+        └── styles/              # Estilização global (global.css)
+```
+
+---
+
+## Endpoints da API REST
+
+| Método | Rota | Descrição |
+| :--- | :--- | :--- |
+| `GET` | `/health` | Verifica se o serviço back-end está ativo |
+| `GET` | `/api/firebase/status` | Informa o modo de armazenamento ativo (`local` ou `firestore`) |
+| `GET` | `/api/recursos` | Lista os recursos habilitados no catálogo |
+| `GET` | `/api/consumos` | Lista consumos (aceita `?recurso=energia\|agua`) e retorna `estimativaGastos` |
+| `POST` | `/api/consumos` | Valida, analisa via IA, gera recomendações e persiste o consumo |
+| `DELETE` | `/api/consumos/:id` | Remove um registro pelo ID |
+| `POST` | `/api/analise/simular` | Executa a análise da IA e estimativa de gastos sem persistir |
+| `POST` | `/api/seed` | Limpa a base atual e popula os 26 registros simulados |
+
+---
+
+## Como Executar Localmente
+
+### Pré-requisitos
+- **Node.js** v20+ (testado em v22.14.0)
+- **npm**
+
+### 1. Instalar dependências
+
+A raiz do projeto orquestra os comandos, mas `backend` e `frontend` possuem `package.json` próprios (o módulo `ia` não usa dependências externas):
+
+```bash
+npm --prefix backend install
+npm --prefix frontend install
+```
+
+### 2. Configurar ambiente (opcional)
+
+Por padrão, se nenhuma credencial do Firebase for informada, o back-end inicia automaticamente em **modo local** (persistência em `backend/data/consumos.json`) na porta `3001`.
+
+Caso deseje personalizar variáveis ou conectar ao **Firebase Firestore**, copie `.env.example` para `backend/.env`:
+
+```env
+PORT=3001
+USE_MEMORY_DB=true
+GOOGLE_APPLICATION_CREDENTIALS=
+FIREBASE_COLLECTION=consumos
+```
+
+Para usar o Firestore em nuvem, defina `USE_MEMORY_DB=false` e informe o caminho do arquivo JSON da conta de serviço do Firebase em `GOOGLE_APPLICATION_CREDENTIALS`.
+
+### 3. Iniciar Back-end e Front-end
+
+Em dois terminais diferentes na raiz (`consumo-desperdicio/`):
+
+```bash
+# Terminal 1 — API Back-end (http://localhost:3001)
+npm run dev:backend
+
+# Terminal 2 — Interface Front-end (http://localhost:5173)
+npm run dev:frontend
+```
+
+Acesse **`http://localhost:5173`** no navegador e clique em **"Popular Dados Simulados"** para carregar os cenários de demonstração ou cadastre novos registros manualmente.
+
+### Build de Produção (Front-end)
+
+```bash
+npm run build:frontend
+```
+
+---
+
+## Como Executar os Testes
+
+```bash
+# Testes unitários do módulo de IA (Isolation Forest, fallback e extensibilidade)
+npm run test:ia
+
+# Testes de integração e validação funcional da API REST
+npm run test:backend
+```
+
+---
+
+## Equipe
+
+Projeto desenvolvido para a disciplina de **Sistemas Inteligentes (SI)** pelos integrantes:
+
+- Ana Cristina Girelli
+- Bruno de Souza Teles
+- João Lucas Rickli
+- Juan Gabriel Benitez Bogo
+- Júlia Goulart Cunha
+- Julio Cesar Sontag Barbosa do Nascimento
+- Tais Carvalho dos Santos
