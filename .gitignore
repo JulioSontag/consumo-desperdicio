@@ -7,3 +7,4 @@ backend/data/*.json
 !backend/data/.gitkeep
 *firebase-adminsdk*.json
 serviceAccountKey.json
+ServiceAccountKey.json
