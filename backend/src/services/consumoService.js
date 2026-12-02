@@ -118,9 +118,24 @@ export async function removerConsumo(id) {
   return repo.remover(id);
 }
 
-export async function popularBaseSimulada() {
+/**
+ * Popula a base com 36 meses (jan/2024 a dez/2026) de energia e água.
+ * Por padrão remove apenas registros simulados anteriores (`metadados.origem === 'seed'`),
+ * preservando registros reais. Com `limparTudo: true` apaga toda a coleção.
+ */
+export async function popularBaseSimulada({ limparTudo = false } = {}) {
   const repo = getConsumoRepository();
-  await repo.limpar();
+
+  if (limparTudo) {
+    await repo.limpar();
+  } else {
+    const existentes = await repo.listar();
+    for (const item of existentes) {
+      if (item.metadados?.origem === 'seed') {
+        await repo.remover(item.id);
+      }
+    }
+  }
 
   const criados = [];
   for (const item of SEED_CONSUMOS) {

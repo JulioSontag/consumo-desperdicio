@@ -42,7 +42,7 @@ A identificação de uma anomalia pela IA **não afirma automaticamente** que ho
 - **Alertas Inteligentes (`AlertaCard`):** exibe variação percentual, comparação entre consumo habitual vs. atual, *score* da IA, nível de severidade e nota investigativa.
 - **Recomendações Personalizadas (`recomendacaoService.js`):** sugestões específicas para `energia`, `agua` e categoria genérica (`_default`), adaptadas ao nível do alerta.
 - **Estimativa de Gastos (`EstimativaGastos`):** compara o gasto mensal atual com o padrão habitual (mediana) e calcula a projeção anual e a **economia potencial** mensal e anual.
-- **Base Simulada (`POST /api/seed`):** popula 26 registros (12 meses habituais + 1 pico crítico para energia em `260 kWh` [+44,4%] e 12 meses habituais + 1 pico crítico para água em `21,6 m³` [+80%]).
+- **Base Simulada (`POST /api/seed`):** gerador determinístico de 36 meses (jan/2024 a dez/2026) de energia e água (72 registros), com sazonalidade, ruído, reajuste de tarifa e anomalias rotuladas em `metadados.rotulo`. Remove apenas registros simulados anteriores (`metadados.origem = seed`); use `?limparTudo=true` para apagar toda a coleção.
 - **Simulação sem Persistência (`POST /api/analise/simular`):** permite testar cenários e visualizar a análise da IA sem gravar no banco de dados.
 - **Extensibilidade de Recursos (`recursosRegistry.js`):** catálogo declarativo que permite adicionar novas categorias (ex.: gás) sem alterar rotas, gráficos ou motor de IA.
 
@@ -62,7 +62,7 @@ consumo-desperdicio/
 │   │   ├── featureExtractor.js  # Cálculo de mediana e extração de vetores numéricos
 │   │   ├── index.js             # Exportações públicas do módulo de IA
 │   │   ├── isolationForest.js   # Implementação pura do Isolation Forest + Mulberry32
-│   │   └── seedData.js          # Base simulada de energia e água (26 registros)
+│   │   └── seedData.js          # Gerador da base simulada (36 meses, energia e água)
 │   └── tests/
 │       └── ia.test.js           # Testes unitários do motor de IA
 ├── backend/
@@ -108,7 +108,7 @@ consumo-desperdicio/
 | `POST` | `/api/consumos` | Valida, analisa via IA, gera recomendações e persiste o consumo |
 | `DELETE` | `/api/consumos/:id` | Remove um registro pelo ID |
 | `POST` | `/api/analise/simular` | Executa a análise da IA e estimativa de gastos sem persistir |
-| `POST` | `/api/seed` | Limpa a base atual e popula os 26 registros simulados |
+| `POST` | `/api/seed` | Repopula 36 meses simulados (preserva registros reais; `?limparTudo=true` apaga tudo) |
 
 ---
 
@@ -131,7 +131,7 @@ npm --prefix frontend install
 
 Por padrão, se nenhuma credencial do Firebase for informada, o back-end inicia automaticamente em **modo local** (persistência em `backend/data/consumos.json`) na porta `3001`.
 
-Caso deseje personalizar variáveis ou conectar ao **Firebase Firestore**, copie `.env.example` para `backend/.env`:
+Caso deseje personalizar variáveis ou conectar ao **Firebase Firestore**, copie `.env.example` para `.env` na raiz (`consumo-desperdicio/.env`):
 
 ```env
 PORT=3001
@@ -139,9 +139,11 @@ USE_MEMORY_DB=true
 FIREBASE_PROJECT_ID=
 GOOGLE_APPLICATION_CREDENTIALS=
 FIREBASE_COLLECTION=consumos
+LOCAL_DATA_FILE=
+ALLOW_SEED=false
 ```
 
-Para usar o Firestore em nuvem, defina `USE_MEMORY_DB=false`, informe `FIREBASE_PROJECT_ID` (ex.: `projeto-sistemas-inteligentes`) e aponte `GOOGLE_APPLICATION_CREDENTIALS` para o arquivo JSON da conta de serviço do Firebase Admin (ex.: `./serviceAccountKey.json`, baixado em *Configurações do projeto > Contas de serviço > Gerar nova chave privada* no Firebase Console).
+Para usar o Firestore em nuvem, defina `USE_MEMORY_DB=false`, informe `FIREBASE_PROJECT_ID` (ex.: `projeto-sistemas-inteligentes`) e aponte `GOOGLE_APPLICATION_CREDENTIALS` para o arquivo JSON da conta de serviço do Firebase Admin (ex.: `ServiceAccountKey.json` na raiz, baixado em *Configurações do projeto > Contas de serviço > Gerar nova chave privada* no Firebase Console). Para habilitar `POST /api/seed` no Firestore, defina `ALLOW_SEED=true`. Use `LOCAL_DATA_FILE=memory` para evitar gravação em disco no modo local.
 
 ### 3. Iniciar Back-end e Front-end
 
@@ -188,3 +190,4 @@ Projeto desenvolvido para a disciplina de **Sistemas Inteligentes (SI)** pelos i
 - Júlia Goulart Cunha
 - Julio Cesar Sontag Barbosa do Nascimento
 - Tais Carvalho dos Santos
+

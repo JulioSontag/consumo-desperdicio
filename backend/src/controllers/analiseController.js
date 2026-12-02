@@ -1,3 +1,4 @@
+import { getStorageMode } from '../config/firebase.js';
 import { popularBaseSimulada, simularAnalise } from '../services/consumoService.js';
 
 export async function postSimularAnalise(req, res, next) {
@@ -15,9 +16,17 @@ export async function postSimularAnalise(req, res, next) {
   }
 }
 
-export async function postSeed(_req, res, next) {
+export async function postSeed(req, res, next) {
   try {
-    const resumo = await popularBaseSimulada();
+    if (getStorageMode() === 'firestore' && process.env.ALLOW_SEED !== 'true') {
+      return res.status(403).json({
+        erro: 'Operação de seed bloqueada em modo Firestore.',
+        detalhe: 'Defina ALLOW_SEED=true no .env para permitir popular a base simulada no Firestore.',
+      });
+    }
+
+    const limparTudo = String(req.query?.limparTudo) === 'true';
+    const resumo = await popularBaseSimulada({ limparTudo });
     return res.status(201).json({
       mensagem: 'Base simulada populada com sucesso.',
       ...resumo,

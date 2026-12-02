@@ -1,13 +1,18 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { analisarNovoConsumo, SEED_CONSUMOS } from '../src/index.js';
+import {
+  analisarNovoConsumo,
+  extrairFeatures,
+  extrairVetor,
+  SEED_CONSUMOS,
+} from '../src/index.js';
 
 const historicoHabitualEnergia = SEED_CONSUMOS.filter(
-  (c) => c.recurso === 'energia' && c.periodo.startsWith('2025-')
+  (c) => c.recurso === 'energia' && c.metadados.rotulo === 'normal'
 );
 
 const historicoHabitualAgua = SEED_CONSUMOS.filter(
-  (c) => c.recurso === 'agua' && c.periodo.startsWith('2025-')
+  (c) => c.recurso === 'agua' && c.metadados.rotulo === 'normal'
 );
 
 test('Consumo habitual de energia (~182 kWh) não dispara anomalia', () => {
@@ -34,8 +39,8 @@ test('Pico de energia do PDF (260 kWh vs 180 kWh habitual = +44,4%) dispara anom
   });
 
   assert.equal(resultado.isAnomalia, true);
-  assert.equal(resultado.consumoHabitual, 180);
-  assert.equal(resultado.variacaoPercentual, 44.4);
+  assert.equal(resultado.consumoHabitual, 181);
+  assert.equal(resultado.variacaoPercentual, 43.6);
   assert.equal(resultado.nivelAlerta, 'critico');
   assert.ok(resultado.score >= 0.6, `Score esperado >= 0.6, obtido ${resultado.score}`);
   assert.equal(resultado.metodo, 'isolation_forest');
@@ -67,6 +72,8 @@ test('Queda brusca de consumo (90 kWh) não é classificada como desperdício', 
   assert.equal(resultado.isAnomalia, false);
   assert.equal(resultado.nivelAlerta, 'normal');
   assert.ok(resultado.variacaoPercentual < 0);
+  assert.equal(resultado.metodo, 'isolation_forest_filtro_queda');
+  assert.notEqual(resultado.score, 0.35);
 });
 
 test('Histórico curto (< 4 registros) usa fallback estatístico sem erro', () => {
@@ -90,16 +97,66 @@ test('Motor é agnóstico e funciona para novos recursos futuros (ex: gas)', () 
     { recurso: 'gas', quantidade: 9.8, unidade: 'm3', periodo: '2025-03', valorConta: 83 },
     { recurso: 'gas', quantidade: 10.2, unidade: 'm3', periodo: '2025-04', valorConta: 87 },
     { recurso: 'gas', quantidade: 10.0, unidade: 'm3', periodo: '2025-05', valorConta: 85 },
+    { recurso: 'gas', quantidade: 10.1, unidade: 'm3', periodo: '2025-06', valorConta: 86 },
+    { recurso: 'gas', quantidade: 9.9, unidade: 'm3', periodo: '2025-07', valorConta: 84 },
+    { recurso: 'gas', quantidade: 10.3, unidade: 'm3', periodo: '2025-08', valorConta: 88 },
   ];
 
   const resultado = analisarNovoConsumo(historicoGas, {
     recurso: 'gas',
     quantidade: 18,
     unidade: 'm3',
-    periodo: '2025-06',
+    periodo: '2025-09',
     valorConta: 153,
   });
 
   assert.equal(resultado.isAnomalia, true);
   assert.equal(resultado.metodo, 'isolation_forest');
+});
+
+test('extrairVetor e extrairFeatures geram vetores idênticos para o mesmo registro', () => {
+  const amostra = historicoHabitualEnergia.slice(0, 5);
+  const vetores = extrairFeatures(amostra, 181);
+  const ultimo = amostra[amostra.length - 1];
+  const penultimo = amostra[amostra.length - 2];
+
+  const vetorIndividual = extrairVetor(ultimo, {
+    medianaBase: 181,
+    quantidadeAnterior: penultimo.quantidade,
+  });
+
+  assert.deepEqual(vetores[vetores.length - 1], vetorIndividual);
+});
+
+test('Histórico com pico antigo não mascara novo pico no treino', () => {
+  const historicoComPicos = [
+    ...historicoHabitualEnergia.slice(0, 10),
+    {
+      recurso: 'energia',
+      quantidade: 280,
+      unidade: 'kWh',
+      periodo: '2024-11',
+      valorConta: 224,
+      analise: { isAnomalia: true },
+    },
+    {
+      recurso: 'energia',
+      quantidade: 290,
+      unidade: 'kWh',
+      periodo: '2024-12',
+      valorConta: 232,
+    },
+  ];
+
+  const resultado = analisarNovoConsumo(historicoComPicos, {
+    recurso: 'energia',
+    quantidade: 260,
+    unidade: 'kWh',
+    periodo: '2026-01',
+    valorConta: 208,
+  });
+
+  assert.equal(resultado.isAnomalia, true);
+  assert.equal(resultado.nivelAlerta, 'critico');
+  assert.ok(resultado.score >= 0.6);
 });

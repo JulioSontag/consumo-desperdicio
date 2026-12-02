@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { initFirebase } from '../src/config/firebase.js';
+import { initFirebase, getStorageMode } from '../src/config/firebase.js';
 import { createApp } from '../src/app.js';
+import { postSeed } from '../src/controllers/analiseController.js';
 
 test('Parte 1: endpoints base (/health, /api/firebase/status, /api/recursos)', async (t) => {
   process.env.USE_MEMORY_DB = 'true';
@@ -57,6 +58,48 @@ test('initFirebase rejeita Web API Key no lugar de Service Account JSON', () => 
     } else {
       process.env.GOOGLE_APPLICATION_CREDENTIALS = prevCreds;
     }
+    initFirebase();
+  }
+});
+
+test('postSeed bloqueia execucao em modo firestore quando ALLOW_SEED != true', async () => {
+  const prevUseMemory = process.env.USE_MEMORY_DB;
+  const prevCreds = process.env.GOOGLE_APPLICATION_CREDENTIALS;
+  const prevAllowSeed = process.env.ALLOW_SEED;
+
+  try {
+    process.env.USE_MEMORY_DB = 'false';
+    process.env.GOOGLE_APPLICATION_CREDENTIALS = 'ServiceAccountKey.json';
+    delete process.env.ALLOW_SEED;
+    initFirebase();
+
+    assert.equal(getStorageMode(), 'firestore');
+
+    let statusCode = 0;
+    let body = null;
+    const res = {
+      status(code) {
+        statusCode = code;
+        return this;
+      },
+      json(payload) {
+        body = payload;
+        return this;
+      },
+    };
+
+    await postSeed({ query: {} }, res, (err) => {
+      throw err;
+    });
+
+    assert.equal(statusCode, 403);
+    assert.match(body.erro, /bloqueada em modo Firestore/);
+  } finally {
+    process.env.USE_MEMORY_DB = prevUseMemory;
+    if (prevCreds === undefined) delete process.env.GOOGLE_APPLICATION_CREDENTIALS;
+    else process.env.GOOGLE_APPLICATION_CREDENTIALS = prevCreds;
+    if (prevAllowSeed === undefined) delete process.env.ALLOW_SEED;
+    else process.env.ALLOW_SEED = prevAllowSeed;
     initFirebase();
   }
 });

@@ -34,8 +34,53 @@ export function calcularResumoHabitual(historico) {
 }
 
 /**
- * Extrai vetores numéricos agnósticos ao recurso para alimentar o Isolation Forest:
+ * Remove do conjunto de treino registros já marcados como anomalia e outliers
+ * extremos (via mediana ± k * MAD), evitando que picos antigos mascarem novos desvios.
+ */
+export function filtrarHistoricoHabitual(historico, { kMad = 3.5, minRegistros = 4 } = {}) {
+  const ordenados = ordenarPorPeriodo(historico);
+  const semAnomaliasMarcadas = ordenados.filter((item) => item.analise?.isAnomalia !== true);
+  const base = semAnomaliasMarcadas.length >= minRegistros ? semAnomaliasMarcadas : ordenados;
+
+  if (base.length < minRegistros) {
+    return base;
+  }
+
+  const quantidades = base.map((r) => Number(r.quantidade));
+  const mediana = calcularMediana(quantidades);
+  const mad = calcularMediana(quantidades.map((q) => Math.abs(q - mediana)));
+
+  if (mad === 0) {
+    return base;
+  }
+
+  const filtrados = base.filter(
+    (r) => Math.abs(Number(r.quantidade) - mediana) <= kMad * mad
+  );
+
+  return filtrados.length >= minRegistros ? filtrados : base;
+}
+
+/**
+ * Extrai o vetor numérico padronizado de um único registro, garantindo consistência
+ * idêntica entre treinamento e inferência:
  * [quantidade, valorConta, razaoMediana, deltaAnterior]
+ */
+export function extrairVetor(registro, { medianaBase = 1, quantidadeAnterior = null } = {}) {
+  const quantidade = Number(registro.quantidade);
+  const valorConta = Number(registro.valorConta);
+  const razaoMediana = quantidade / (medianaBase || 1);
+  const anterior = Number(quantidadeAnterior);
+  const deltaAnterior =
+    quantidadeAnterior !== null && Number.isFinite(anterior) && anterior > 0
+      ? (quantidade - anterior) / anterior
+      : 0;
+
+  return [quantidade, valorConta, razaoMediana, deltaAnterior];
+}
+
+/**
+ * Extrai vetores numéricos agnósticos ao recurso para alimentar o Isolation Forest.
  */
 export function extrairFeatures(registros, referenciaMediana = null) {
   const ordenados = ordenarPorPeriodo(registros);
@@ -43,17 +88,10 @@ export function extrairFeatures(registros, referenciaMediana = null) {
     referenciaMediana ??
     (calcularMediana(ordenados.map((r) => Number(r.quantidade))) || 1);
 
-  return ordenados.map((reg, index) => {
-    const quantidade = Number(reg.quantidade);
-    const valorConta = Number(reg.valorConta);
-    const razaoMediana = quantidade / (medianaBase || 1);
-
-    let deltaAnterior = 0;
-    if (index > 0) {
-      const anterior = Number(ordenados[index - 1].quantidade);
-      deltaAnterior = anterior > 0 ? (quantidade - anterior) / anterior : 0;
-    }
-
-    return [quantidade, valorConta, razaoMediana, deltaAnterior];
-  });
+  return ordenados.map((reg, index) =>
+    extrairVetor(reg, {
+      medianaBase,
+      quantidadeAnterior: index > 0 ? ordenados[index - 1].quantidade : null,
+    })
+  );
 }

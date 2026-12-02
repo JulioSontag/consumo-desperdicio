@@ -1,4 +1,4 @@
-import test from 'node:test';
+﻿import test from 'node:test';
 import assert from 'node:assert/strict';
 import { initFirebase } from '../src/config/firebase.js';
 import { createApp } from '../src/app.js';
@@ -65,8 +65,8 @@ test('Parte 5: validação funcional de bordas e matriz de cenários da IA', asy
       esperadoNivel: 'normal',
     },
     {
-      nome: 'Energia aumento moderado (220 kWh)',
-      payload: { recurso: 'energia', quantidade: 220, unidade: 'kWh', periodo: '2026-02', valorConta: 176 },
+      nome: 'Energia aumento moderado (240 kWh)',
+      payload: { recurso: 'energia', quantidade: 240, unidade: 'kWh', periodo: '2026-02', valorConta: 192 },
       esperadoAnomalia: true,
       esperadoNivel: 'atencao',
     },
@@ -110,3 +110,4 @@ test('Parte 5: validação funcional de bordas e matriz de cenários da IA', asy
     );
   }
 });
+

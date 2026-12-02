@@ -1,0 +1,142 @@
+# Plano de Melhorias — Desenvolvimento da Aplicação
+
+Base: `requisitos_projeto.pdf` e `SI - Entrega Definição.pdf`.
+**Escopo atual: somente a aplicação** (backend, IA, frontend, dados, testes). Relatório/artigo, slides, wireframe e roteiro de demo ficam para uma fase posterior (ver seção final).
+
+Legenda: `[ ]` pendente · `[x]` concluído · 🔴 alta · 🟠 média · 🟡 baixa
+
+---
+
+## Situação atual (resumo)
+
+**Já está bom (manter):**
+- [x] Arquitetura em camadas (routes → controllers → services → models → repositories)
+- [x] Repositório intercambiável Local JSON / Firestore
+- [x] Isolation Forest próprio em JS, determinístico (Mulberry32), agnóstico ao recurso
+- [x] Cadastro, histórico, gráficos (Chart.js), alertas, recomendações investigativas e estimativa de gastos
+- [x] Fallback estatístico para histórico curto; quedas de consumo não geram alerta
+- [x] Validação de entrada e endpoint de simulação sem persistência
+- [x] Testes da IA (6/6) e testes de API/validação funcional
+- [x] Segredos (`.env`, `ServiceAccountKey.json`) no `.gitignore`
+
+---
+
+## Fase 1 — Configuração e infraestrutura 🔴
+
+### 1.1 Corrigir carregamento do `.env`
+- [x] Decidir local único do `.env` (`consumo-desperdicio/.env` na raiz)
+- [x] Ajustar `server.js` conforme a decisão
+- [x] Alinhar `.env.example` e README (incluir `FIREBASE_PROJECT_ID`, `LOCAL_DATA_FILE`, `ALLOW_SEED`)
+- [x] Verificar `GET /api/firebase/status` retornando `firestore` com credencial real
+
+### 1.2 Segurança do Firestore
+- [x] Confirmar que `ServiceAccountKey.json` nunca foi commitado (`git log --all -- ServiceAccountKey.json`)
+- [ ] Mover a chave para fora da pasta do projeto ou rotacionar se já foi compartilhada *(opcional/manual caso deseje tirar da pasta local)*
+- [x] Proteger `POST /api/seed` (só em modo local ou com flag `ALLOW_SEED=true`), pois altera/apaga registros no Firestore
+
+### 1.3 Testes do backend
+- [x] Rodar `npm run test:backend` na máquina local e registrar resultado (5/5 passando)
+- [x] Corrigir falhas, se houver
+
+---
+
+## Fase 2 — Núcleo de IA 🟠
+
+> Tarefa original "dar protagonismo ao Isolation Forest" foi subdividida em etapas pequenas e ordenadas.
+
+### 2.1 Unificar a extração de features (base das demais)
+- [x] Criar função única `extrairVetor(registro, contexto)` em `featureExtractor.js`
+- [x] Usar a mesma função no treino (`extrairFeatures`) e na inferência (remover `vetorNovo` manual de `analiseConsumo.js`)
+- [x] Teste garantindo que treino e inferência geram vetores idênticos para o mesmo registro
+
+### 2.2 Limpar o conjunto de treino
+- [x] Filtrar do treino registros já marcados como anomalia (`analise.isAnomalia`)
+- [x] Alternativa: filtro mediana ± k·MAD antes do `fit()`
+- [x] Teste: histórico com pico antigo não mascara novo pico
+
+### 2.3 Score como critério principal
+- [x] Sempre calcular o score real com o modelo quando houver histórico mínimo (remover scores fixos `0.35 / 0.45 / 0.68`)
+- [x] Manter a regra "queda não é desperdício" como filtro explícito, separado do score
+- [x] Usar score para decidir `isAnomalia`; usar variação % apenas para classificar `atencao` vs `critico`
+- [x] Retornar `metodo` indicando claramente o caminho usado
+
+### 2.4 Calibrar o limiar
+- [ ] Calcular scores do próprio histórico e definir limiar por percentil (ex.: p90–p95)
+- [ ] Manter `scoreThreshold` como valor de segurança configurável
+- [ ] Revisar `minHistoricoIA` (de 4 para ~8) usando MAD no fallback de históricos curtos
+
+### 2.5 Tratar saturação do score
+- [ ] Reproduzir saturação (~0.61–0.65) em teste com valores muito acima do máximo
+- [ ] Normalizar features por mediana/MAD **ou** implementar Extended Isolation Forest (hiperplanos aleatórios)
+- [ ] Comparar antes/depois nos testes de cenário
+
+### 2.6 Sazonalidade
+- [ ] Adicionar feature de mês cíclico (`sin`/`cos`) ou razão vs. mediana do mesmo mês
+- [ ] Teste: pico sazonal esperado (ex.: verão) não vira falso positivo
+
+### 2.7 Cache do modelo treinado
+- [ ] Separar `treinar(historico)` de `analisar(modelo, registro)`
+- [ ] Cache em memória por recurso, invalidado ao cadastrar/remover registro
+- [ ] (Opcional) serializar `trees` para persistir no Firestore
+
+---
+
+## Fase 3 — Dados e validação técnica 🟠
+
+### 3.1 Ampliar a base simulada
+- [ ] Gerar séries com 24+ meses, ruído e sazonalidade para energia e água
+- [ ] Incluir múltiplos cenários: habitual, aumento moderado, pico crítico, vazamento gradual, queda
+- [ ] Manter a seed atual como cenário "demo" rápido
+
+### 3.2 Script de validação com métricas
+- [ ] Criar `ia/tests/validacao.js` que injeta anomalias conhecidas em séries sintéticas
+- [ ] Calcular precisão, recall, F1, falsos positivos e anomalias não detectadas
+- [ ] Salvar saída em `VALIDACAO_IA.md` (atualizada automaticamente ou manualmente)
+- [ ] Registrar limitações observadas
+
+### 3.3 Cobertura de testes
+- [ ] Testes de borda da IA (valores iguais, zeros, histórico de 1 registro)
+- [ ] Teste de integração: cadastrar → analisar → recomendar → estimar
+
+---
+
+## Fase 4 — Frontend 🟡
+
+### 4.1 Alertas ativos
+- [ ] Exibir toast/banner ao cadastrar quando `isAnomalia` for verdadeiro
+- [ ] Mostrar nível (`atencao`/`critico`) com cor e recomendações imediatas
+- [ ] Indicador de alertas pendentes na aba Dashboard
+
+### 4.2 Qualidade da interface
+- [ ] Revisar `AlertaCard` com o tom investigativo do PDF de definição
+- [ ] Estados de carregamento e erro consistentes em todas as telas
+- [ ] Confirmação antes de "Popular Dados Simulados" (apaga dados existentes)
+- [ ] Smoke tests dos componentes principais
+
+---
+
+## Fase 5 — Higiene do repositório 🟡
+
+- [ ] Garantir `frontend/dist` fora do versionamento
+- [ ] Adicionar `backend/data/.gitkeep`
+- [ ] Atualizar README conforme as mudanças (variáveis, scripts, fluxo da IA)
+
+---
+
+## Ordem sugerida de execução
+
+1. Fase 1 (1.1 → 1.3) — destrava o uso do banco real
+2. Fase 2 (2.1 → 2.3) — essência da IA
+3. Fase 3 (3.1 → 3.2) — mede o efeito das mudanças
+4. Fase 2 (2.4 → 2.7) — refinamentos guiados pelas métricas
+5. Fase 4 e 5 — polimento
+
+---
+
+## Adiado para fase posterior (fora do foco atual)
+
+- [ ] Relatório técnico / artigo
+- [ ] Slides e roteiro de apresentação
+- [ ] Wireframe das telas
+- [ ] Prints e diagramas para documentação
+- [ ] Texto do benchmark (NILM, vazamentos, anomalias) no relatório

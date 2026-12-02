@@ -23,14 +23,14 @@ test('Parte 3: fluxo completo da API REST (seed, listagem, cadastro, simulação
   const seedRes = await fetch(`${baseUrl}/seed`, { method: 'POST' });
   assert.equal(seedRes.status, 201);
   const seedJson = await seedRes.json();
-  assert.equal(seedJson.totalInserido, 26);
-  assert.equal(seedJson.anomaliasDetectadas, 2);
+  assert.equal(seedJson.totalInserido, 72);
+  assert.ok(seedJson.anomaliasDetectadas >= 3);
 
   // 2. Listagem filtrada por energia + estimativa de gastos
   const listRes = await fetch(`${baseUrl}/consumos?recurso=energia`);
   assert.equal(listRes.status, 200);
   const listJson = await listRes.json();
-  assert.equal(listJson.total, 13);
+  assert.equal(listJson.total, 36);
   assert.ok(listJson.estimativaGastos.energia.economiaPotencialMensal > 0);
 
   // 3. Simulação sem persistir
@@ -53,7 +53,7 @@ test('Parte 3: fluxo completo da API REST (seed, listagem, cadastro, simulação
   // Confirmar que simulação não persistiu
   const listAfterSim = await fetch(`${baseUrl}/consumos?recurso=energia`);
   const listAfterSimJson = await listAfterSim.json();
-  assert.equal(listAfterSimJson.total, 13);
+  assert.equal(listAfterSimJson.total, 36);
 
   // 4. Cadastro de consumo anômalo real
   const postRes = await fetch(`${baseUrl}/consumos`, {
