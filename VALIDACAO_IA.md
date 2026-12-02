@@ -34,17 +34,17 @@ Total de avaliações: **76** (walk-forward na série de 36 meses + cenários co
 
 | Métrica | Valor |
 | :--- | :--- |
-| Verdadeiros Positivos (VP) | 9 |
+| Verdadeiros Positivos (VP) | 10 |
 | Falsos Positivos (FP) | 0 |
 | Verdadeiros Negativos (VN) | 66 |
-| Falsos Negativos (FN) | 1 |
+| Falsos Negativos (FN) | 0 |
 | **Precisão** | **100%** |
-| **Recall** | **90%** |
-| **F1-Score** | **94.7%** |
-| **Acurácia** | **98.7%** |
+| **Recall** | **100%** |
+| **F1-Score** | **100%** |
+| **Acurácia** | **100%** |
 
 - **Falsos positivos:**
   - Nenhum falso positivo.
 - **Anomalias não detectadas (FN):**
-  - energia 2025-04 (anomalia, 274 kWh) — score `0.5858`, variação `42.7%`
+  - Nenhuma anomalia não detectada.
 <!-- METRICAS_AUTO_END -->

@@ -1,11 +1,18 @@
 import { IsolationForest } from './isolationForest.js';
 import {
+  ajustarEscalonador,
+  aplicarEscalonador,
+  calcularMad,
+  calcularMediana,
+  calcularMedianasPorMes,
   calcularResumoHabitual,
   extrairFeatures,
   extrairVetor,
   filtrarHistoricoHabitual,
   ordenarPorPeriodo,
 } from './featureExtractor.js';
+
+const cacheModelos = new Map();
 
 function calcularScoreEstatistico(variacaoPercentual) {
   if (variacaoPercentual <= 0) {
@@ -14,25 +21,118 @@ function calcularScoreEstatistico(variacaoPercentual) {
   return Math.min(0.99, Number((0.5 + variacaoPercentual / 100).toFixed(4)));
 }
 
+function calcularPercentil(ordenados, p) {
+  if (!ordenados.length) return 0.6;
+  const idx = Math.min(ordenados.length - 1, Math.floor(p * (ordenados.length - 1)));
+  return ordenados[idx];
+}
+
+function gerarAssinaturaHistorico(historicoRecurso, options) {
+  const { minHistoricoIA, scoreThreshold, seed, extended } = options;
+  const resumo = historicoRecurso
+    .map((r) => `${r.periodo}:${r.quantidade}:${r.valorConta}:${r.analise?.isAnomalia ? 1 : 0}`)
+    .join('|');
+  return `${minHistoricoIA}:${scoreThreshold}:${seed}:${extended}:${resumo}`;
+}
+
+export function invalidarCacheModelo(recurso = null) {
+  if (!recurso) {
+    cacheModelos.clear();
+    return;
+  }
+  for (const chave of cacheModelos.keys()) {
+    if (chave.startsWith(`${recurso}::`)) {
+      cacheModelos.delete(chave);
+    }
+  }
+}
+
 /**
- * Analisa um novo registro de consumo em relação ao histórico do mesmo recurso.
- * Agnóstico ao tipo de recurso (energia, água, ou futuras categorias).
+ * Treina o modelo (ou prepara contexto estatístico para históricos curtos/constantes)
+ * a partir do histórico de um único recurso.
  */
-export function analisarNovoConsumo(historicoCompleto, novoRegistro, options = {}) {
+export function treinarModelo(historicoRecurso, options = {}) {
   const {
-    minHistoricoIA = 4,
+    minHistoricoIA = 8,
     scoreThreshold = 0.6,
-    variacaoCritica = 40,
     seed = 42,
+    extended = false,
   } = options;
 
-  const historicoRecurso = ordenarPorPeriodo(
-    (historicoCompleto || []).filter((item) => item.recurso === novoRegistro.recurso)
-  );
+  const ordenados = ordenarPorPeriodo(historicoRecurso || []);
+  if (ordenados.length === 0) {
+    return { tipo: 'sem_historico' };
+  }
 
+  const historicoTreino = filtrarHistoricoHabitual(ordenados, {
+    minRegistros: minHistoricoIA,
+  });
+
+  const { consumoHabitual, valorHabitual } = calcularResumoHabitual(historicoTreino);
+
+  if (historicoTreino.length < minHistoricoIA) {
+    const quantidades = historicoTreino.map((r) => Number(r.quantidade));
+    const med = calcularMediana(quantidades);
+    const mad = calcularMad(quantidades, med);
+    return {
+      tipo: 'estatistico_historico_curto',
+      consumoHabitual,
+      valorHabitual,
+      mad,
+      tamanho: historicoTreino.length,
+    };
+  }
+
+  const medianasPorMes = calcularMedianasPorMes(historicoTreino);
+  const vetoresBrutos = extrairFeatures(historicoTreino, consumoHabitual, medianasPorMes);
+  const escalonador = ajustarEscalonador(vetoresBrutos);
+  const vetoresEscalonados = vetoresBrutos.map((v) => aplicarEscalonador(v, escalonador));
+
+  const forest = new IsolationForest({
+    numTrees: 100,
+    subSampleSize: Math.min(256, vetoresEscalonados.length),
+    seed,
+    extended,
+  });
+  forest.fit(vetoresEscalonados);
+
+  const ultimoHistorico = historicoTreino[historicoTreino.length - 1];
+
+  if (forest.trees.every((t) => t.type === 'leaf')) {
+    return {
+      tipo: 'estatistico_historico_constante',
+      consumoHabitual,
+      valorHabitual,
+      ultimoQuantidade: Number(ultimoHistorico.quantidade),
+    };
+  }
+
+  // Calibra o limiar usando o percentil 95 dos scores do próprio histórico limpo,
+  // mantendo scoreThreshold como piso configurável de segurança.
+  const scoresTreino = vetoresEscalonados.map((v) => forest.score(v)).sort((a, b) => a - b);
+  const p95 = calcularPercentil(scoresTreino, 0.95);
+  const limiarCalibrado = Number(Math.max(scoreThreshold, p95).toFixed(4));
+
+  return {
+    tipo: 'isolation_forest',
+    forest,
+    escalonador,
+    limiarCalibrado,
+    consumoHabitual,
+    valorHabitual,
+    medianasPorMes,
+    ultimoQuantidade: Number(ultimoHistorico.quantidade),
+  };
+}
+
+/**
+ * Executa inferência para um novo registro usando um modelo já treinado.
+ */
+export function analisarComModelo(modelo, novoRegistro, options = {}) {
+  const { variacaoCritica = 40 } = options;
   const quantidadeAtual = Number(novoRegistro.quantidade);
 
-  if (historicoRecurso.length === 0) {
+  if (!modelo || modelo.tipo === 'sem_historico') {
     return {
       isAnomalia: false,
       score: 0,
@@ -44,20 +144,20 @@ export function analisarNovoConsumo(historicoCompleto, novoRegistro, options = {
     };
   }
 
-  const historicoTreino = filtrarHistoricoHabitual(historicoRecurso, {
-    minRegistros: minHistoricoIA,
-  });
-
-  const { consumoHabitual, valorHabitual } = calcularResumoHabitual(historicoTreino);
+  const { consumoHabitual, valorHabitual } = modelo;
   const variacaoPercentual =
     consumoHabitual > 0
       ? Number((((quantidadeAtual - consumoHabitual) / consumoHabitual) * 100).toFixed(1))
       : 0;
+  const isQueda = variacaoPercentual < 0;
 
-  // Fallback estatístico quando ainda há poucos meses cadastrados
-  if (historicoTreino.length < minHistoricoIA) {
+  if (modelo.tipo === 'estatistico_historico_curto') {
     const score = calcularScoreEstatistico(variacaoPercentual);
-    const isAnomalia = variacaoPercentual >= 25;
+    const zRobusto =
+      modelo.mad > 0 && modelo.tamanho >= 3
+        ? (0.6745 * (quantidadeAtual - consumoHabitual)) / modelo.mad
+        : 0;
+    const isAnomalia = !isQueda && (variacaoPercentual >= 25 || zRobusto >= 3.0);
     const nivelAlerta = !isAnomalia
       ? 'normal'
       : variacaoPercentual >= variacaoCritica
@@ -71,62 +171,42 @@ export function analisarNovoConsumo(historicoCompleto, novoRegistro, options = {
       valorHabitual,
       variacaoPercentual,
       nivelAlerta,
-      metodo:
-        variacaoPercentual < 0
-          ? 'estatistico_historico_curto_filtro_queda'
-          : 'estatistico_historico_curto',
+      metodo: isQueda ? 'estatistico_historico_curto_filtro_queda' : 'estatistico_historico_curto',
     };
   }
 
-  // Treina o Isolation Forest com o histórico limpo e calcula o score real para o novo registro
-  const vetoresHistorico = extrairFeatures(historicoTreino, consumoHabitual);
-  const ultimoHistorico = historicoTreino[historicoTreino.length - 1];
-  const vetorNovo = extrairVetor(novoRegistro, {
-    medianaBase: consumoHabitual,
-    quantidadeAnterior: ultimoHistorico.quantidade,
-  });
-
-  const forest = new IsolationForest({
-    numTrees: 100,
-    subSampleSize: Math.min(256, vetoresHistorico.length),
-    seed,
-  });
-
-  forest.fit(vetoresHistorico);
-
-  // Se todas as árvores degeneraram em folha única (histórico com variação zero / MAD = 0),
-  // o particionamento espacial não distingue desvios; aplica fallback estatístico explícito.
-  const arvoreDegenerada = forest.trees.every((t) => t.type === 'leaf');
-  if (arvoreDegenerada) {
-    const scoreConst = calcularScoreEstatistico(variacaoPercentual);
-    const isAnomaliaConst = variacaoPercentual >= 25;
-    const nivelConst = !isAnomaliaConst
+  if (modelo.tipo === 'estatistico_historico_constante') {
+    const score = calcularScoreEstatistico(variacaoPercentual);
+    const isAnomalia = !isQueda && variacaoPercentual >= 25;
+    const nivelAlerta = !isAnomalia
       ? 'normal'
       : variacaoPercentual >= variacaoCritica
         ? 'critico'
         : 'atencao';
 
     return {
-      isAnomalia: isAnomaliaConst,
-      score: scoreConst,
+      isAnomalia,
+      score,
       consumoHabitual,
       valorHabitual,
       variacaoPercentual,
-      nivelAlerta: nivelConst,
-      metodo:
-        variacaoPercentual < 0
-          ? 'estatistico_historico_constante_filtro_queda'
-          : 'estatistico_historico_constante',
+      nivelAlerta,
+      metodo: isQueda
+        ? 'estatistico_historico_constante_filtro_queda'
+        : 'estatistico_historico_constante',
     };
   }
 
-  const score = forest.score(vetorNovo);
+  const vetorBruto = extrairVetor(novoRegistro, {
+    medianaBase: consumoHabitual,
+    quantidadeAnterior: modelo.ultimoQuantidade,
+    medianasPorMes: modelo.medianasPorMes,
+  });
+  const vetorEscalonado = aplicarEscalonador(vetorBruto, modelo.escalonador);
+  const score = modelo.forest.score(vetorEscalonado);
 
-  // Filtro explícito: queda de consumo nunca dispara alerta de desperdício
-  const isQueda = variacaoPercentual < 0;
-  const anomaliaBruta = score >= scoreThreshold;
+  const anomaliaBruta = score >= modelo.limiarCalibrado;
   const isAnomalia = !isQueda && anomaliaBruta;
-
   const nivelAlerta = !isAnomalia
     ? 'normal'
     : variacaoPercentual >= variacaoCritica
@@ -145,4 +225,50 @@ export function analisarNovoConsumo(historicoCompleto, novoRegistro, options = {
     nivelAlerta,
     metodo,
   };
+}
+
+/**
+ * Analisa um novo registro de consumo em relação ao histórico do mesmo recurso.
+ * Utiliza cache em memória por recurso e assinatura de histórico.
+ */
+export function analisarNovoConsumo(historicoCompleto, novoRegistro, options = {}) {
+  const {
+    minHistoricoIA = 8,
+    scoreThreshold = 0.6,
+    variacaoCritica = 40,
+    seed = 42,
+    extended = false,
+    useCache = true,
+  } = options;
+
+  const historicoRecurso = ordenarPorPeriodo(
+    (historicoCompleto || []).filter((item) => item.recurso === novoRegistro.recurso)
+  );
+
+  if (historicoRecurso.length === 0) {
+    return analisarComModelo({ tipo: 'sem_historico' }, novoRegistro, { variacaoCritica });
+  }
+
+  const chaveCache = `${novoRegistro.recurso}::${gerarAssinaturaHistorico(historicoRecurso, {
+    minHistoricoIA,
+    scoreThreshold,
+    seed,
+    extended,
+  })}`;
+
+  let modelo = useCache ? cacheModelos.get(chaveCache) : null;
+  if (!modelo) {
+    modelo = treinarModelo(historicoRecurso, {
+      minHistoricoIA,
+      scoreThreshold,
+      seed,
+      extended,
+    });
+    if (useCache) {
+      invalidarCacheModelo(novoRegistro.recurso);
+      cacheModelos.set(chaveCache, modelo);
+    }
+  }
+
+  return analisarComModelo(modelo, novoRegistro, { variacaoCritica });
 }

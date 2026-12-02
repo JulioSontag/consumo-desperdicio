@@ -1,10 +1,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  analisarComModelo,
   analisarNovoConsumo,
+  calcularMedianasPorMes,
   extrairFeatures,
   extrairVetor,
+  IsolationForest,
   SEED_CONSUMOS,
+  treinarModelo,
 } from '../src/index.js';
 
 const historicoHabitualEnergia = SEED_CONSUMOS.filter(
@@ -116,13 +120,15 @@ test('Motor é agnóstico e funciona para novos recursos futuros (ex: gas)', () 
 
 test('extrairVetor e extrairFeatures geram vetores idênticos para o mesmo registro', () => {
   const amostra = historicoHabitualEnergia.slice(0, 5);
-  const vetores = extrairFeatures(amostra, 181);
+  const medianasPorMes = calcularMedianasPorMes(amostra);
+  const vetores = extrairFeatures(amostra, 181, medianasPorMes);
   const ultimo = amostra[amostra.length - 1];
   const penultimo = amostra[amostra.length - 2];
 
   const vetorIndividual = extrairVetor(ultimo, {
     medianaBase: 181,
     quantidadeAnterior: penultimo.quantidade,
+    medianasPorMes,
   });
 
   assert.deepEqual(vetores[vetores.length - 1], vetorIndividual);
@@ -207,4 +213,40 @@ test('Bordas: valores iguais (MAD = 0) e valorConta = 0 não causam erro', () =>
     valorConta: 0,
   });
   assert.equal(pico.isAnomalia, true);
+});
+
+test('Sazonalidade: pico esperado no verão não vira falso positivo', () => {
+  const veraoNormal = analisarNovoConsumo(historicoHabitualEnergia, {
+    recurso: 'energia',
+    quantidade: 200,
+    unidade: 'kWh',
+    periodo: '2027-02',
+    valorConta: 180,
+  });
+
+  assert.equal(veraoNormal.isAnomalia, false);
+  assert.equal(veraoNormal.nivelAlerta, 'normal');
+});
+
+test('Separação treino/inferência e serialização toJSON/fromJSON preservam score', () => {
+  const modelo = treinarModelo(historicoHabitualEnergia);
+  assert.equal(modelo.tipo, 'isolation_forest');
+
+  const reg = {
+    recurso: 'energia',
+    quantidade: 260,
+    unidade: 'kWh',
+    periodo: '2027-01',
+    valorConta: 230,
+  };
+
+  const resOriginal = analisarComModelo(modelo, reg);
+  const restaurado = {
+    ...modelo,
+    forest: IsolationForest.fromJSON(modelo.forest.toJSON()),
+  };
+  const resRestaurado = analisarComModelo(restaurado, reg);
+
+  assert.equal(resOriginal.score, resRestaurado.score);
+  assert.equal(resOriginal.isAnomalia, true);
 });

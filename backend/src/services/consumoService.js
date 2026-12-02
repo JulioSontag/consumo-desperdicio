@@ -1,4 +1,9 @@
-import { analisarNovoConsumo, calcularMediana, SEED_CONSUMOS } from '../../../ia/src/index.js';
+import {
+  analisarNovoConsumo,
+  calcularMediana,
+  invalidarCacheModelo,
+  SEED_CONSUMOS,
+} from '../../../ia/src/index.js';
 import { getConsumoRepository } from '../repositories/consumoRepository.js';
 import { validarConsumoPayload } from '../models/consumoModel.js';
 import { gerarRecomendacoes } from './recomendacaoService.js';
@@ -76,6 +81,7 @@ export async function registrarConsumo(payload) {
   };
 
   const criado = await repo.criar(registroCompleto);
+  invalidarCacheModelo(dados.recurso);
   const todosDoRecurso = [...historico, criado];
   const estimativaGastos = calcularEstimativaGastos(todosDoRecurso);
 
@@ -115,7 +121,11 @@ export async function simularAnalise(payload) {
 
 export async function removerConsumo(id) {
   const repo = getConsumoRepository();
-  return repo.remover(id);
+  const removido = await repo.remover(id);
+  if (removido) {
+    invalidarCacheModelo();
+  }
+  return removido;
 }
 
 /**
@@ -125,6 +135,7 @@ export async function removerConsumo(id) {
  */
 export async function popularBaseSimulada({ limparTudo = false } = {}) {
   const repo = getConsumoRepository();
+  invalidarCacheModelo();
 
   if (limparTudo) {
     await repo.limpar();

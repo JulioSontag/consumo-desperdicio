@@ -13,6 +13,12 @@ function createRng(seed = 42) {
   };
 }
 
+function sampleNormal(rng) {
+  const u1 = Math.max(1e-12, rng());
+  const u2 = rng();
+  return Math.sqrt(-2 * Math.log(u1)) * Math.cos(2 * Math.PI * u2);
+}
+
 /**
  * Fator de normalização c(n): comprimento médio de caminho de uma busca
  * sem sucesso em uma árvore binária de busca com n elementos.
@@ -24,14 +30,13 @@ export function cFactor(n) {
   return 2 * harmonic - (2 * (n - 1)) / n;
 }
 
-function buildTree(data, currentHeight, heightLimit, rng) {
+function buildStandardTree(data, currentHeight, heightLimit, rng) {
   const size = data.length;
   if (currentHeight >= heightLimit || size <= 1) {
     return { type: 'leaf', size };
   }
 
   const numFeatures = data[0].length;
-  // Embaralha índices de atributos para tentar encontrar um com variação
   const featureOrder = Array.from({ length: numFeatures }, (_, i) => i);
   for (let i = featureOrder.length - 1; i > 0; i--) {
     const j = Math.floor(rng() * (i + 1));
@@ -66,17 +71,99 @@ function buildTree(data, currentHeight, heightLimit, rng) {
       type: 'node',
       splitAttr,
       splitValue,
-      left: buildTree(leftData, currentHeight + 1, heightLimit, rng),
-      right: buildTree(rightData, currentHeight + 1, heightLimit, rng),
+      left: buildStandardTree(leftData, currentHeight + 1, heightLimit, rng),
+      right: buildStandardTree(rightData, currentHeight + 1, heightLimit, rng),
     };
   }
 
   return { type: 'leaf', size };
 }
 
+/**
+ * Constrói árvore do Extended Isolation Forest (Hariri et al., 2019),
+ * utilizando hiperplanos com inclinação aleatória para evitar viés retangular
+ * quando há correlação entre atributos (ex.: quantidade x valorConta).
+ */
+function buildExtendedTree(data, currentHeight, heightLimit, rng) {
+  const size = data.length;
+  if (currentHeight >= heightLimit || size <= 1) {
+    return { type: 'leaf', size };
+  }
+
+  const numFeatures = data[0].length;
+  const mins = new Array(numFeatures).fill(Infinity);
+  const maxs = new Array(numFeatures).fill(-Infinity);
+
+  for (const row of data) {
+    for (let j = 0; j < numFeatures; j++) {
+      if (row[j] < mins[j]) mins[j] = row[j];
+      if (row[j] > maxs[j]) maxs[j] = row[j];
+    }
+  }
+
+  const activeDims = [];
+  for (let j = 0; j < numFeatures; j++) {
+    if (maxs[j] > mins[j]) activeDims.push(j);
+  }
+  if (activeDims.length === 0) {
+    return { type: 'leaf', size };
+  }
+
+  for (let attempt = 0; attempt < 5; attempt++) {
+    const normal = new Array(numFeatures).fill(0);
+    let normSq = 0;
+    for (const j of activeDims) {
+      const n = sampleNormal(rng);
+      normal[j] = n;
+      normSq += n * n;
+    }
+    if (normSq === 0) continue;
+
+    const intercept = new Array(numFeatures).fill(0);
+    for (let j = 0; j < numFeatures; j++) {
+      intercept[j] = mins[j] + rng() * (maxs[j] - mins[j]);
+    }
+
+    const leftData = [];
+    const rightData = [];
+    for (const row of data) {
+      let dot = 0;
+      for (let j = 0; j < numFeatures; j++) {
+        dot += (row[j] - intercept[j]) * normal[j];
+      }
+      if (dot <= 0) {
+        leftData.push(row);
+      } else {
+        rightData.push(row);
+      }
+    }
+
+    if (leftData.length === 0 || rightData.length === 0) continue;
+
+    return {
+      type: 'eif_node',
+      normal,
+      intercept,
+      left: buildExtendedTree(leftData, currentHeight + 1, heightLimit, rng),
+      right: buildExtendedTree(rightData, currentHeight + 1, heightLimit, rng),
+    };
+  }
+
+  return buildStandardTree(data, currentHeight, heightLimit, rng);
+}
+
 function pathLength(point, node, currentHeight) {
   if (node.type === 'leaf') {
     return currentHeight + cFactor(node.size);
+  }
+  if (node.type === 'eif_node') {
+    let dot = 0;
+    for (let j = 0; j < node.normal.length; j++) {
+      dot += (point[j] - node.intercept[j]) * node.normal[j];
+    }
+    return dot <= 0
+      ? pathLength(point, node.left, currentHeight + 1)
+      : pathLength(point, node.right, currentHeight + 1);
   }
   if (point[node.splitAttr] < node.splitValue) {
     return pathLength(point, node.left, currentHeight + 1);
@@ -85,14 +172,15 @@ function pathLength(point, node, currentHeight) {
 }
 
 /**
- * Implementação do algoritmo Isolation Forest (Liu, Ting & Zhou, 2008)
- * em JavaScript puro, agnóstica ao tipo de recurso.
+ * Implementação do algoritmo Isolation Forest / Extended Isolation Forest
+ * (Liu, Ting & Zhou, 2008; Hariri et al., 2019) em JavaScript puro.
  */
 export class IsolationForest {
-  constructor({ numTrees = 100, subSampleSize = 256, seed = 42 } = {}) {
+  constructor({ numTrees = 100, subSampleSize = 256, seed = 42, extended = false } = {}) {
     this.numTrees = numTrees;
     this.subSampleSize = subSampleSize;
     this.seed = seed;
+    this.extended = extended;
     this.trees = [];
     this.effectiveSampleSize = 0;
   }
@@ -115,7 +203,10 @@ export class IsolationForest {
         [indices[i], indices[randIdx]] = [indices[randIdx], indices[i]];
         sample.push(vectors[indices[i]]);
       }
-      this.trees.push(buildTree(sample, 0, heightLimit, rng));
+      const tree = this.extended
+        ? buildExtendedTree(sample, 0, heightLimit, rng)
+        : buildStandardTree(sample, 0, heightLimit, rng);
+      this.trees.push(tree);
     }
 
     return this;
@@ -136,5 +227,28 @@ export class IsolationForest {
 
     const avgPath = totalPath / this.trees.length;
     return Number(Math.pow(2, -avgPath / c).toFixed(4));
+  }
+
+  toJSON() {
+    return {
+      numTrees: this.numTrees,
+      subSampleSize: this.subSampleSize,
+      seed: this.seed,
+      extended: this.extended,
+      effectiveSampleSize: this.effectiveSampleSize,
+      trees: this.trees,
+    };
+  }
+
+  static fromJSON(json) {
+    const forest = new IsolationForest({
+      numTrees: json.numTrees,
+      subSampleSize: json.subSampleSize,
+      seed: json.seed,
+      extended: json.extended ?? true,
+    });
+    forest.effectiveSampleSize = json.effectiveSampleSize;
+    forest.trees = json.trees || [];
+    return forest;
   }
 }

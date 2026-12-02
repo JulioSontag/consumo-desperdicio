@@ -61,23 +61,23 @@ Legenda: `[ ]` pendente · `[x]` concluído · 🔴 alta · 🟠 média · 🟡 
 - [x] Retornar `metodo` indicando claramente o caminho usado
 
 ### 2.4 Calibrar o limiar
-- [ ] Calcular scores do próprio histórico e definir limiar por percentil (ex.: p90–p95)
-- [ ] Manter `scoreThreshold` como valor de segurança configurável
-- [ ] Revisar `minHistoricoIA` (de 4 para ~8) usando MAD no fallback de históricos curtos
+- [x] Calcular scores do próprio histórico e definir limiar por percentil (`p95`)
+- [x] Manter `scoreThreshold` como valor de segurança configurável
+- [x] Revisar `minHistoricoIA` (de 4 para 8) usando MAD no fallback de históricos curtos
 
 ### 2.5 Tratar saturação do score
-- [ ] Reproduzir saturação (~0.61–0.65) em teste com valores muito acima do máximo
-- [ ] Normalizar features por mediana/MAD **ou** implementar Extended Isolation Forest (hiperplanos aleatórios)
-- [ ] Comparar antes/depois nos testes de cenário
+- [x] Reproduzir saturação (~0.61–0.65) em teste com valores muito acima do máximo
+- [x] Normalizar features por mediana/MAD e implementar Extended Isolation Forest (comparado antes/depois; normalização + `razaoMes` + IF clássico atingiu 100% F1 e `extended: true` mantido configurável)
+- [x] Comparar antes/depois nos testes de cenário
 
 ### 2.6 Sazonalidade
-- [ ] Adicionar feature de mês cíclico (`sin`/`cos`) ou razão vs. mediana do mesmo mês
-- [ ] Teste: pico sazonal esperado (ex.: verão) não vira falso positivo
+- [x] Adicionar feature de razão vs. mediana do mesmo mês (`razaoMes`)
+- [x] Teste: pico sazonal esperado (ex.: verão) não vira falso positivo
 
 ### 2.7 Cache do modelo treinado
-- [ ] Separar `treinar(historico)` de `analisar(modelo, registro)`
-- [ ] Cache em memória por recurso, invalidado ao cadastrar/remover registro
-- [ ] (Opcional) serializar `trees` para persistir no Firestore
+- [x] Separar `treinarModelo(historico)` de `analisarComModelo(modelo, registro)`
+- [x] Cache em memória por recurso, invalidado ao cadastrar/remover/seedar registro
+- [x] Serialização `toJSON()` / `fromJSON()` disponível no `IsolationForest`
 
 ---
 
