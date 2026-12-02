@@ -27,3 +27,24 @@ Base de referência simulada: 12 meses habituais de **Energia** (~176–185 kWh,
 2. **Saturação de *score* acima do máximo histórico:** como os cortes aleatórios das árvores ocorrem entre o mínimo e o máximo dos dados de treino, valores muito acima do máximo histórico tendem a saturar em *scores* próximos (~0.61–0.65). A combinação com a variação percentual garante a classificação correta entre `atencao` e `critico`.
 3. **Interpretação investigativa:** o sistema sinaliza desvios estatísticos como situações para investigação, não como confirmação automática de desperdício.
 
+<!-- METRICAS_AUTO_START -->
+## 4. Métricas Automatizadas (`ia/tests/validacao.js`)
+
+Total de avaliações: **76** (walk-forward na série de 36 meses + cenários controlados com vazamento gradual).
+
+| Métrica | Valor |
+| :--- | :--- |
+| Verdadeiros Positivos (VP) | 9 |
+| Falsos Positivos (FP) | 0 |
+| Verdadeiros Negativos (VN) | 66 |
+| Falsos Negativos (FN) | 1 |
+| **Precisão** | **100%** |
+| **Recall** | **90%** |
+| **F1-Score** | **94.7%** |
+| **Acurácia** | **98.7%** |
+
+- **Falsos positivos:**
+  - Nenhum falso positivo.
+- **Anomalias não detectadas (FN):**
+  - energia 2025-04 (anomalia, 274 kWh) — score `0.5858`, variação `42.7%`
+<!-- METRICAS_AUTO_END -->

@@ -93,6 +93,33 @@ export function analisarNovoConsumo(historicoCompleto, novoRegistro, options = {
   });
 
   forest.fit(vetoresHistorico);
+
+  // Se todas as árvores degeneraram em folha única (histórico com variação zero / MAD = 0),
+  // o particionamento espacial não distingue desvios; aplica fallback estatístico explícito.
+  const arvoreDegenerada = forest.trees.every((t) => t.type === 'leaf');
+  if (arvoreDegenerada) {
+    const scoreConst = calcularScoreEstatistico(variacaoPercentual);
+    const isAnomaliaConst = variacaoPercentual >= 25;
+    const nivelConst = !isAnomaliaConst
+      ? 'normal'
+      : variacaoPercentual >= variacaoCritica
+        ? 'critico'
+        : 'atencao';
+
+    return {
+      isAnomalia: isAnomaliaConst,
+      score: scoreConst,
+      consumoHabitual,
+      valorHabitual,
+      variacaoPercentual,
+      nivelAlerta: nivelConst,
+      metodo:
+        variacaoPercentual < 0
+          ? 'estatistico_historico_constante_filtro_queda'
+          : 'estatistico_historico_constante',
+    };
+  }
+
   const score = forest.score(vetorNovo);
 
   // Filtro explícito: queda de consumo nunca dispara alerta de desperdício

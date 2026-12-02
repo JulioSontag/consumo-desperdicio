@@ -84,19 +84,19 @@ Legenda: `[ ]` pendente · `[x]` concluído · 🔴 alta · 🟠 média · 🟡 
 ## Fase 3 — Dados e validação técnica 🟠
 
 ### 3.1 Ampliar a base simulada
-- [ ] Gerar séries com 24+ meses, ruído e sazonalidade para energia e água
-- [ ] Incluir múltiplos cenários: habitual, aumento moderado, pico crítico, vazamento gradual, queda
-- [ ] Manter a seed atual como cenário "demo" rápido
+- [x] Gerar séries com 24+ meses, ruído e sazonalidade para energia e água (36 meses em `seedData.js`)
+- [x] Incluir múltiplos cenários: habitual, aumento moderado, pico crítico, vazamento gradual, queda
+- [x] Manter a seed atual como cenário "demo" rápido *(substituída pelos 36 meses conforme solicitado)*
 
 ### 3.2 Script de validação com métricas
-- [ ] Criar `ia/tests/validacao.js` que injeta anomalias conhecidas em séries sintéticas
-- [ ] Calcular precisão, recall, F1, falsos positivos e anomalias não detectadas
-- [ ] Salvar saída em `VALIDACAO_IA.md` (atualizada automaticamente ou manualmente)
-- [ ] Registrar limitações observadas
+- [x] Criar `ia/tests/validacao.js` que injeta anomalias conhecidas em séries sintéticas
+- [x] Calcular precisão, recall, F1, falsos positivos e anomalias não detectadas
+- [x] Salvar saída em `VALIDACAO_IA.md` (atualizada automaticamente via `--write`)
+- [x] Registrar limitações observadas
 
 ### 3.3 Cobertura de testes
-- [ ] Testes de borda da IA (valores iguais, zeros, histórico de 1 registro)
-- [ ] Teste de integração: cadastrar → analisar → recomendar → estimar
+- [x] Testes de borda da IA (valores iguais, zeros, histórico de 1 registro)
+- [x] Teste de integração: cadastrar → analisar → recomendar → estimar
 
 ---
 

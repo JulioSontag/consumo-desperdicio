@@ -160,3 +160,51 @@ test('Histórico com pico antigo não mascara novo pico no treino', () => {
   assert.equal(resultado.nivelAlerta, 'critico');
   assert.ok(resultado.score >= 0.6);
 });
+
+test('Bordas: histórico vazio retorna sem_historico e 1 registro usa fallback', () => {
+  const semHist = analisarNovoConsumo([], {
+    recurso: 'energia',
+    quantidade: 180,
+    unidade: 'kWh',
+    periodo: '2026-01',
+    valorConta: 144,
+  });
+  assert.equal(semHist.metodo, 'sem_historico');
+  assert.equal(semHist.isAnomalia, false);
+
+  const umReg = analisarNovoConsumo(
+    [{ recurso: 'energia', quantidade: 180, unidade: 'kWh', periodo: '2025-12', valorConta: 144 }],
+    { recurso: 'energia', quantidade: 250, unidade: 'kWh', periodo: '2026-01', valorConta: 200 }
+  );
+  assert.equal(umReg.metodo, 'estatistico_historico_curto');
+  assert.equal(umReg.isAnomalia, true);
+});
+
+test('Bordas: valores iguais (MAD = 0) e valorConta = 0 não causam erro', () => {
+  const iguais = Array.from({ length: 8 }, (_, i) => ({
+    recurso: 'agua',
+    quantidade: 10,
+    unidade: 'm3',
+    periodo: `2025-0${i + 1}`,
+    valorConta: 0,
+  }));
+
+  const normal = analisarNovoConsumo(iguais, {
+    recurso: 'agua',
+    quantidade: 10,
+    unidade: 'm3',
+    periodo: '2025-09',
+    valorConta: 0,
+  });
+  assert.equal(normal.isAnomalia, false);
+  assert.equal(Number.isFinite(normal.score), true);
+
+  const pico = analisarNovoConsumo(iguais, {
+    recurso: 'agua',
+    quantidade: 18,
+    unidade: 'm3',
+    periodo: '2025-09',
+    valorConta: 0,
+  });
+  assert.equal(pico.isAnomalia, true);
+});
