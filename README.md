@@ -136,11 +136,12 @@ Caso deseje personalizar variáveis ou conectar ao **Firebase Firestore**, copie
 ```env
 PORT=3001
 USE_MEMORY_DB=true
+FIREBASE_PROJECT_ID=
 GOOGLE_APPLICATION_CREDENTIALS=
 FIREBASE_COLLECTION=consumos
 ```
 
-Para usar o Firestore em nuvem, defina `USE_MEMORY_DB=false` e informe o caminho do arquivo JSON da conta de serviço do Firebase em `GOOGLE_APPLICATION_CREDENTIALS`.
+Para usar o Firestore em nuvem, defina `USE_MEMORY_DB=false`, informe `FIREBASE_PROJECT_ID` (ex.: `projeto-sistemas-inteligentes`) e aponte `GOOGLE_APPLICATION_CREDENTIALS` para o arquivo JSON da conta de serviço do Firebase Admin (ex.: `./serviceAccountKey.json`, baixado em *Configurações do projeto > Contas de serviço > Gerar nova chave privada* no Firebase Console).
 
 ### 3. Iniciar Back-end e Front-end
 

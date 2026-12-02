@@ -37,3 +37,26 @@ test('Parte 1: endpoints base (/health, /api/firebase/status, /api/recursos)', a
     ['energia', 'agua']
   );
 });
+
+test('initFirebase rejeita Web API Key no lugar de Service Account JSON', () => {
+  const prevUseMemory = process.env.USE_MEMORY_DB;
+  const prevCreds = process.env.GOOGLE_APPLICATION_CREDENTIALS;
+
+  try {
+    process.env.USE_MEMORY_DB = 'false';
+    process.env.GOOGLE_APPLICATION_CREDENTIALS = 'AIzaSyFakeKeyForTest';
+
+    assert.throws(
+      () => initFirebase(),
+      /GOOGLE_APPLICATION_CREDENTIALS contém uma Web API Key/
+    );
+  } finally {
+    process.env.USE_MEMORY_DB = prevUseMemory;
+    if (prevCreds === undefined) {
+      delete process.env.GOOGLE_APPLICATION_CREDENTIALS;
+    } else {
+      process.env.GOOGLE_APPLICATION_CREDENTIALS = prevCreds;
+    }
+    initFirebase();
+  }
+});
